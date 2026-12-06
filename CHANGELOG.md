@@ -1,5 +1,9 @@
 # XIVExp
 
+## 0.3.7
+
+- Shared code (FrogLib 1.24.0): kill messages are read with FrogLib's Util.Pattern, where XIVExp had its own copy; languages that number their values (%1$s) are read too.
+
 ## 0.3.6
 
 - Less work: the quest log is walked once after a burst of changes, the clock only ticks while the bar shows, and kill messages make no tables.

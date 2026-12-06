@@ -20,9 +20,8 @@ ns.defaults = {
     text = "class Lv level   EXP value/max",
     hideAtMax = false,
     hideBlizzard = true, -- hide Blizzard's XP bar
-    -- The reputation you watch ("Show as Experience Bar"), on its own gauge above the XP one.
-    -- Words: short (the faction's initials), name, standing, value, max, percent (percent.1).
-    -- standingColors: tint by standing (red hostile ... green friendly); off: always `color`.
+    -- The watched reputation ("Show as Experience Bar") on its own gauge above XP. Words: short (initials), name,
+    -- standing, value, max, percent (percent.1). standingColors: tint by standing (red to green), else `color`.
     rep = { enabled = true, text = "short standing   value/max", hideBlizzard = true,
         standingColors = true, color = { r = 0.45, g = 0.80, b = 0.30 } },
     -- Leveling info under the bar's right end. Words: tolevel (kills to level, by recent kills), perhour
@@ -77,11 +76,7 @@ local function KillPatterns()
     end
     for _, key in ipairs(keys) do
         local template = _G[key]
-        if type(template) == "string" then
-            local pattern = template:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-            pattern = pattern:gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)")
-            killPatterns[#killPatterns + 1] = "^" .. pattern
-        end
+        if type(template) == "string" then killPatterns[#killPatterns + 1] = (FrogLib.Util.Pattern(template)) end
     end
     -- The longest first, so a message with a rested bonus isn't taken by the plain form.
     table.sort(killPatterns, function(first, second) return #first > #second end)
@@ -230,7 +225,8 @@ local function WatchedReputation()
         local major = C_MajorFactions.GetMajorFactionData(id)
         if major and major.renownLevelThreshold then
             low, high, value, capped = 0, major.renownLevelThreshold, major.renownReputationEarned or 0, false
-            standing = (RENOWN_LEVEL_LABEL and RENOWN_LEVEL_LABEL:format(major.renownLevel)) or ("Renown " .. major.renownLevel)
+            local renown = major.renownLevel
+            standing = RENOWN_LEVEL_LABEL and RENOWN_LEVEL_LABEL:format(renown) or ("Renown " .. renown)
         end
     elseif C_GossipInfo and C_GossipInfo.GetFriendshipReputation then
         local friend = C_GossipInfo.GetFriendshipReputation(id)
@@ -548,7 +544,8 @@ local function BuildText(page)
     local place = UI.Placer()
     place(UI.TextBox(page, "Text", db, "text"), 30)
     place(UI.Help(page, "Words: |cffffd100class|r, |cffffd100level|r, |cffffd100value|r, |cffffd100max|r, "
-        .. "|cffffd100percent|r (|cffffd100percent.1|r for a decimal), |cffffd100rested|r. Leave empty to hide.", 400), 36, 4)
+        .. "|cffffd100percent|r (|cffffd100percent.1|r for a decimal), |cffffd100rested|r. Leave empty to hide.",
+        400), 36, 4)
     place(UI.Dropdown(page, "Font", function() return ns.Media:List("font") end, db, "font"), 30)
     place(UI.Dropdown(page, "Font outline", UI.OUTLINES, db, "outline"), 30)
     place(UI.Stepper(page, "Text size", 8, 24, 1, db, "size"), 34)
