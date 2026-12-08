@@ -2,7 +2,7 @@
 ## Title: XIVExp
 ## Category: Frog Wizard
 ## Notes: An FFXIV-style experience bar: a thin gold line with rested XP in blue, your watched reputation above it, and "PLD Lv20 EXP ..." underneath.
-## Version: 0.3.7
+## Version: 0.3.8
 ## X-Curse-Project-ID: 1724075
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: XIVExpDB
@@ -10,5 +10,6 @@
 ## AddonCompartmentFunc: XIVExp_OnCompartmentClick
 
 Libs\FrogLib\FrogLib.xml
+News.lua
 Media.lua
 Exp.lua

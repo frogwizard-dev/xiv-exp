@@ -114,21 +114,39 @@ function Exp:OnKillMessage(message)
     end
 end
 
--- XP gained this session, for the hourly rate.
+-- XP gained this session, for the hourly rate. A level gained shows as a new XP max (each level has its own), or as XP
+-- lower than last time if the max hasn't changed yet: either way the rest of the old level (its max as last seen)
+-- counts too, once (wrapped: counted from the XP, so the max that follows is the same level-up). The level itself
+-- isn't asked: it can still read the old one when the XP has already come round.
 function Exp:CountXP()
-    local xp, max, level = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
+    local xp, max = UnitXP("player"), UnitXPMax("player")
     if issecret(xp) or issecret(max) then return end
     local session = self.session
     if session.xp then
         local gained = xp - session.xp
-        if level > session.level then gained = (session.max - session.xp) + xp end
+        local newMax = max ~= session.max
+        if newMax and session.wrapped then
+            session.wrapped = nil
+        elseif newMax or gained < 0 then
+            gained = (session.max - session.xp) + xp
+            session.wrapped = not newMax or nil
+        end
         if gained > 0 then session.gained = session.gained + gained end
     end
-    session.xp, session.max, session.level = xp, max, level
+    session.xp, session.max = xp, max
 end
 
--- The XP in finished quests still in your log.
+-- Whether anything shows the XP in finished quests: the bar's stretch for it, or the info text's "quests" word (as
+-- FrogLib's Text reads it, any case).
+local INFO_WORDS = { "tolevel", "perhour", "eta", "quests" }
+local function WantsQuests()
+    local db = ns.db
+    return db.showQuests or (type(db.info) == "string" and FrogLib.Text.Compile(db.info, INFO_WORDS).uses.quests == true)
+end
+
+-- The XP in finished quests still in your log (0 while nothing shows it: the log isn't walked).
 local function QuestXP()
+    if not WantsQuests() then return 0 end
     local QuestLog = C_QuestLog
     if not (QuestLog and QuestLog.GetNumQuestLogEntries and GetQuestLogRewardXP) then return 0 end
     local total = 0
@@ -252,8 +270,10 @@ end
 ------------------------------------------------------------------------------
 
 -- Two containers swap these bars with fade animations, which stall if a container is hidden: so the bars
--- we replace, and a container's frame holding one, go see-through. Fine in combat; their space stays.
+-- we replace, and a container's frame holding one, go see-through. Fine in combat; their space stays. Left alone (no
+-- hooks, nothing written) unless one of ours replaces Blizzard's; dressing: one does.
 local hookedContainers = {}
+local dressing = false
 
 local function Replaced(barIndex)
     local bars = StatusTrackingBarInfo.BarsEnum
@@ -262,9 +282,14 @@ local function Replaced(barIndex)
     return false
 end
 
+local XP_WORDS = { "class", "level", "value", "max", "rested" }
+local REP_WORDS = { "name", "short", "standing", "value", "max" }
+local DRESSED_BARS -- Blizzard's XP and reputation bar indexes, once its bar info is there
+
 local function DressContainer(container)
     local bars = StatusTrackingBarInfo.BarsEnum
-    for _, index in ipairs({ bars.Experience, bars.Reputation }) do
+    DRESSED_BARS = DRESSED_BARS or { bars.Experience, bars.Reputation }
+    for _, index in ipairs(DRESSED_BARS) do
         local bar = container.bars and container.bars[index]
         if bar then
             local hide = Replaced(index)
@@ -280,17 +305,26 @@ local function DressContainer(container)
     end
 end
 
+local function DressIfReplacing(container)
+    if dressing then DressContainer(container) end
+end
+
 function Exp:DressBlizzardBar()
     local manager = StatusTrackingBarManager
     if not (manager and manager.barContainers and StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum) then
         return
     end
+    local db = ns.db
+    local wanted = (db.hideBlizzard or (db.rep.enabled and db.rep.hideBlizzard)) and true or false
+    -- Never replaced: nothing touched. Replaced before and not now: Blizzard's put back once.
+    if not wanted and not dressing then return end
+    dressing = wanted
     for _, container in ipairs(manager.barContainers) do
-        if not hookedContainers[container] then
+        if wanted and not hookedContainers[container] then
             hookedContainers[container] = true
             -- A new bar moved in; the dividers are re-made when the layout changes.
-            hooksecurefunc(container, "ApplyPendingBarToShow", DressContainer)
-            hooksecurefunc(container, "UpdateDividers", DressContainer)
+            hooksecurefunc(container, "ApplyPendingBarToShow", DressIfReplacing)
+            hooksecurefunc(container, "UpdateDividers", DressIfReplacing)
         end
         DressContainer(container)
     end
@@ -416,6 +450,7 @@ function Exp:Apply()
     self.rep:SetTexture(db.texture)
     ns.Media:SetFont(self.repText, db.font, db.size, db.outline)
     self:DressBlizzardBar()
+    self.questXP = QuestXP() -- 0 unless something shows it (a setting may have just turned it on)
 
     self:Update()
     C_Timer.After(0.1, function() self:Update() end)
@@ -462,7 +497,7 @@ function Exp:Update()
     if not issecret(xp) and not issecret(max) then
         self.rested:SetValue(math.min(max, xp + rested))
         self.quests:SetValue(math.min(max, xp + (self.questXP or 0)))
-        UI.SetTemplateText(self.info, db.info, self:Leveling(xp, max), { "tolevel", "perhour", "eta", "quests" })
+        UI.SetTemplateText(self.info, db.info, self:Leveling(xp, max), INFO_WORDS)
     else
         self.info:Hide()
     end
@@ -471,7 +506,7 @@ function Exp:Update()
     UI.SetTemplateText(self.text, db.text, {
         class = tag, level = Commas(level), value = Commas(xp), max = Commas(max),
         percent = percent, rested = Commas(rested),
-    }, { "class", "level", "value", "max", "rested" })
+    }, XP_WORDS)
 end
 
 -- A sample while the bar is unlocked and nothing is watched, so you can see where it goes.
@@ -510,13 +545,12 @@ function Exp:UpdateRep(xpShown)
 
     local values = { name = rep.name, short = rep.short, standing = rep.standing,
         value = Commas(rep.value), max = Commas(rep.max), percent = rep.value / rep.max * 100 }
-    local words = { "name", "short", "standing", "value", "max" }
     local template = cfg.text
     if rep.capped then
         -- At the top there's nothing left to count: only the faction and standing.
         template = template:lower():find("name", 1, true) and "name standing" or "short standing"
     end
-    UI.SetTemplateText(self.repText, template, values, words)
+    UI.SetTemplateText(self.repText, template, values, REP_WORDS)
     return true
 end
 
@@ -528,7 +562,10 @@ local function BuildLayout(page)
     local db = ns.db
     local place = UI.Placer()
     place(UI.Checkbox(page, "Unlock to move (drag the bar)",
-        function() return not db.locked end, function(value) db.locked = not value end), 34)
+        function() return not db.locked end, function(value) db.locked = not value end), 28)
+    place(UI.Position(page, "Position", function() return Exp.frame end, db, "point"), 26)
+    place(UI.Help(page, "Where the middle of the bar sits, from the middle of the screen (right and up are +). "
+        .. "Type a number and press Enter, or drag the bar while it's unlocked.", 400), 36)
     place(UI.Stepper(page, "Scale", 0.5, 2, 0.05, db, "scale", "%.2f"), 26)
     place(UI.Stepper(page, "Width", 100, 1600, 10, db, "width"), 26)
     place(UI.Stepper(page, "Height", 1, 12, 1, db, "height"), 32)
@@ -578,7 +615,7 @@ function ns.ToggleConfig()
             { "layout", "Layout", BuildLayout },
             { "text", "Text", BuildText },
             { "rep", "Reputation", BuildRep },
-        })
+        }, { news = ADDON })
         return
     end
     ns.window:SetShown(not ns.window:IsShown())
@@ -597,6 +634,7 @@ loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(_, event, addonName)
     if event == "ADDON_LOADED" and addonName == ADDON then
+        local fresh = XIVExpDB == nil -- a new install: no "updated" line
         XIVExpDB = XIVExpDB or {}
         -- Krona One was bundled briefly and then removed; move anyone using it to Michroma.
         local font = XIVExpDB.font
@@ -605,6 +643,7 @@ loader:SetScript("OnEvent", function(_, event, addonName)
         end
         CopyDefaults(ns.defaults, XIVExpDB)
         ns.db = XIVExpDB
+        FrogLib.News.Add(ADDON, ns.news, XIVExpDB, fresh, "/xivexp")
     elseif event == "PLAYER_LOGIN" then
         Exp:Init()
     end
