@@ -325,6 +325,16 @@ function Exp:DressBlizzardBar()
             -- A new bar moved in; the dividers are re-made when the layout changes.
             hooksecurefunc(container, "ApplyPendingBarToShow", DressIfReplacing)
             hooksecurefunc(container, "UpdateDividers", DressIfReplacing)
+            -- And whenever the container or one of our two bars shows, however it came to (a player saw
+            -- Blizzard's XP bar after every login until Edit Mode re-made the dividers).
+            local function Redress() DressIfReplacing(container) end
+            container:HookScript("OnShow", Redress)
+            DRESSED_BARS = DRESSED_BARS or { StatusTrackingBarInfo.BarsEnum.Experience,
+                StatusTrackingBarInfo.BarsEnum.Reputation }
+            for _, index in ipairs(DRESSED_BARS) do
+                local bar = container.bars and container.bars[index]
+                if bar then bar:HookScript("OnShow", Redress) end
+            end
         end
         DressContainer(container)
     end
@@ -405,6 +415,9 @@ function Exp:Init()
                 C_Timer.After(0.25, QuestsSettled)
             end
             return
+        elseif event == "PLAYER_ENTERING_WORLD" then
+            -- Once Blizzard's bars have settled after the loading screen, ours replace them again.
+            C_Timer.After(0, function() self:DressBlizzardBar() end)
         end
         self:Update()
     end)
@@ -426,6 +439,7 @@ end
 function Exp:Apply()
     local db = ns.db
     local frame = self.frame
+    self:DressBlizzardBar() -- first: nothing below can then keep Blizzard's bars showing
     frame:SetScale(db.scale)
     frame:ClearAllPoints()
     frame:SetPoint(db.point[1], UIParent, db.point[3], db.point[4], db.point[5])
@@ -449,7 +463,6 @@ function Exp:Apply()
     self.rep:SetHeight(db.height)
     self.rep:SetTexture(db.texture)
     ns.Media:SetFont(self.repText, db.font, db.size, db.outline)
-    self:DressBlizzardBar()
     self.questXP = QuestXP() -- 0 unless something shows it (a setting may have just turned it on)
 
     self:Update()

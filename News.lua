@@ -2,6 +2,9 @@
 -- the What's new box and page. Don't edit this: edit CHANGELOG.md.
 local _, ns = ...
 ns.news = {
+    { "0.3.9", [=[
+- **Fixed**: with "Hide Blizzard's XP bar" on, Blizzard's XP bar could still show after logging in or reloading, until Edit Mode or XIVExp's settings were opened. It's hidden again after every loading screen, and whenever Blizzard's XP or reputation bar shows.
+]=] },
     { "0.3.8", [=[
 - **Type where it goes**: the Layout page has a Position row, x and y of the bar's middle from the middle of the screen (right and up are +). Type a number and press Enter, or use - and + (shift-click for 10); the numbers follow along while you drag. Every number in the settings can be typed now as well as stepped with - and +: click it, type, press Enter (Escape puts it back).
 
@@ -12,9 +15,5 @@ ns.news = {
 ]=] },
     { "0.3.7", [=[
 - Shared code (FrogLib 1.24.0): kill messages are read with FrogLib's Util.Pattern, where XIVExp had its own copy; languages that number their values (%1$s) are read too.
-]=] },
-    { "0.3.6", [=[
-- Less work: the quest log is walked once after a burst of changes, the clock only ticks while the bar shows, and kill messages make no tables.
-- Shared code (FrogLib 1.12.0): see its notes for the rest of what's fixed.
 ]=] },
 }

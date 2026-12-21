@@ -1,5 +1,9 @@
 # XIVExp
 
+## 0.3.9
+
+- **Fixed**: with "Hide Blizzard's XP bar" on, Blizzard's XP bar could still show after logging in or reloading, until Edit Mode or XIVExp's settings were opened. It's hidden again after every loading screen, and whenever Blizzard's XP or reputation bar shows.
+
 ## 0.3.8
 
 - **Type where it goes**: the Layout page has a Position row, x and y of the bar's middle from the middle of the screen (right and up are +). Type a number and press Enter, or use - and + (shift-click for 10); the numbers follow along while you drag. Every number in the settings can be typed now as well as stepped with - and +: click it, type, press Enter (Escape puts it back).
